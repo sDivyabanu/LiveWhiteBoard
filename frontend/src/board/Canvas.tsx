@@ -174,6 +174,9 @@ export function Canvas({
         updateDraft({ kind: 'shape', type: tool, x1: p.x, y1: p.y, x2: p.x, y2: p.y })
         break
       case 'text': {
+        // Stop the follow-up mousedown from moving focus away from the
+        // text overlay that opens below.
+        e.evt.preventDefault()
         const id = bd.add({
           type: 'text',
           x: p.x,
@@ -193,6 +196,9 @@ export function Canvas({
         break
       }
       case 'sticky': {
+        // Stop the follow-up mousedown from moving focus away from the
+        // text overlay that opens below.
+        e.evt.preventDefault()
         const id = bd.add({
           type: 'sticky',
           x: p.x - 100,

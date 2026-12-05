@@ -66,6 +66,6 @@ export async function exportBoard(shapes: Shape[], format: ExportFormat, title: 
     format: [area.width, area.height],
     hotfixes: ['px_scaling'],
   })
-  pdf.addImage(canvas, 'PNG', 0, 0, area.width, area.height)
-  pdf.save(`${name}.pdf`)
+  pdf.addImage(canvas, 'PNG', 0, 0, area.width, area.height, undefined, 'FAST')
+  downloadBlob(pdf.output('blob'), `${name}.pdf`)
 }
