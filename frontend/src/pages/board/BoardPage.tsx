@@ -9,7 +9,10 @@ import { BoardRoom } from '../../realtime/BoardRoom'
 import { ConnectionStatus, Participants } from '../../realtime/Participants'
 import { useSession } from '../../stores/session'
 import { BoardTitle } from './BoardTitle'
+import { HistoryPanel } from './HistoryPanel'
+import { MembersDialog } from './MembersDialog'
 import { OwnerKeyDialog } from './OwnerKeyDialog'
+import { ShareDialog } from './ShareDialog'
 
 type LoadState = { kind: 'loading' } | { kind: 'ready'; board: Board } | { kind: 'error'; err: unknown }
 
@@ -24,7 +27,8 @@ function BoardView({ id }: { id: string }) {
   const user = useSession((s) => s.user)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [lost, setLost] = useState<string | null>(null)
-  const [showKey, setShowKey] = useState(false)
+  const [dialog, setDialog] = useState<'key' | 'share' | 'people' | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ kind: 'error' | 'success'; text: string } | null>(null)
 
@@ -126,13 +130,31 @@ function BoardView({ id }: { id: string }) {
     <>
       <ConnectionStatus />
       <Participants />
+      <button
+        type="button"
+        className="btn-secondary max-sm:hidden"
+        aria-pressed={historyOpen}
+        onClick={() => setHistoryOpen((o) => !o)}
+      >
+        History
+      </button>
       {isOwner && temporary && !user && (
-        <button type="button" className="btn-secondary max-sm:hidden" onClick={() => setShowKey(true)}>
+        <button type="button" className="btn-secondary max-sm:hidden" onClick={() => setDialog('key')}>
           Owner key
         </button>
       )}
+      {isOwner && !temporary && user && (
+        <button type="button" className="btn-secondary max-sm:hidden" onClick={() => setDialog('people')}>
+          People
+        </button>
+      )}
+      {isOwner && (
+        <button type="button" className="btn-primary" onClick={() => setDialog('share')}>
+          Share
+        </button>
+      )}
       {isOwner && temporary && (
-        <button type="button" className="btn-primary" disabled={saving} onClick={() => void saveBoard()}>
+        <button type="button" className="btn-secondary" disabled={saving} onClick={() => void saveBoard()}>
           {saving ? 'Saving…' : 'Save board'}
         </button>
       )}
@@ -148,6 +170,16 @@ function BoardView({ id }: { id: string }) {
         actions={actions}
         onAccessLost={onAccessLost}
         onRoleChange={onRoleChange}
+        renderPanel={({ bd, canWrite }) =>
+          historyOpen && (
+            <HistoryPanel
+              boardId={board.id}
+              bd={bd}
+              canWrite={canWrite}
+              onClose={() => setHistoryOpen(false)}
+            />
+          )
+        }
       />
       {notice && (
         <div className="fixed top-16 right-3 z-50 w-72">
@@ -159,7 +191,11 @@ function BoardView({ id }: { id: string }) {
           </Alert>
         </div>
       )}
-      {showKey && <OwnerKeyDialog boardId={board.id} onClose={() => setShowKey(false)} />}
+      {dialog === 'key' && <OwnerKeyDialog boardId={board.id} onClose={() => setDialog(null)} />}
+      {dialog === 'share' && <ShareDialog board={board} signedIn={!!user} onClose={() => setDialog(null)} />}
+      {dialog === 'people' && (
+        <MembersDialog board={board} onClose={() => setDialog(null)} onTransferred={setBoard} />
+      )}
     </div>
   )
 }

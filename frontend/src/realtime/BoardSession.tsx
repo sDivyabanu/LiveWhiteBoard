@@ -29,10 +29,20 @@ interface Props {
   /** The participant lost access (link revoked, removed, board deleted). */
   onAccessLost: (err: ApiError) => void
   onRoleChange?: (role: Role) => void
+  /** Side panels that need the shared document (version history). */
+  renderPanel?: (ctx: { bd: BoardDoc; canWrite: boolean }) => ReactNode
 }
 
 /** Binds the editor to the room's shared Yjs document and presence. */
-export function BoardSession({ boardId, title, header, actions, onAccessLost, onRoleChange }: Props) {
+export function BoardSession({
+  boardId,
+  title,
+  header,
+  actions,
+  onAccessLost,
+  onRoleChange,
+  renderPanel,
+}: Props) {
   const room = useRoom()
   const status = useStatus()
   const [bd, setBd] = useState<BoardDoc | null>(null)
@@ -171,6 +181,7 @@ export function BoardSession({ boardId, title, header, actions, onAccessLost, on
         overlay={
           <>
             <Cursors />
+            {renderPanel?.({ bd, canWrite })}
             {followed && (
               <div className="absolute top-16 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full bg-slate-900/85 px-3 py-1 text-xs text-white">
                 Following {followed.info.name}

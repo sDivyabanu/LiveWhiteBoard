@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { FullPageSpinner } from './components/ui'
 import AuthPage from './pages/AuthPage'
+import Dashboard from './pages/Dashboard'
 import JoinPage from './pages/JoinPage'
 import Landing from './pages/Landing'
 import NotFound from './pages/NotFound'
@@ -17,6 +18,7 @@ export function AppRoutes() {
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<AuthPage mode="login" />} />
         <Route path="/register" element={<AuthPage mode="register" />} />
+        <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/b/:id" element={<BoardPage />} />
         <Route path="/s/:token" element={<JoinPage />} />
         <Route path="*" element={<NotFound />} />
