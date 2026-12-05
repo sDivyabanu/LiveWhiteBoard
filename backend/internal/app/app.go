@@ -15,6 +15,7 @@ import (
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/boards"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/sharing"
 )
 
 // App holds the long-lived dependencies of the server.
@@ -25,10 +26,12 @@ type App struct {
 	auth   *auth.Service
 	boards *boards.Service
 	rooms  boards.Rooms
+	share  *sharing.Service
 
 	generalLimiter *httpx.RateLimiter
 	authLimiter    *httpx.RateLimiter
 	createLimiter  *httpx.RateLimiter
+	shareLimiter   *httpx.RateLimiter
 }
 
 // New builds an App.
@@ -44,9 +47,11 @@ func New(cfg config.Config, pool *pgxpool.Pool) *App {
 		generalLimiter: httpx.NewRateLimiter(600, 120),
 		authLimiter:    httpx.NewRateLimiter(10, 10),
 		createLimiter:  httpx.NewRateLimiter(30, 10),
+		shareLimiter:   httpx.NewRateLimiter(20, 10),
 	}
 	a.rooms = boards.NoopRooms{}
 	a.boards = boards.NewService(pool, a.rooms, cfg.GuestBoardTTL)
+	a.share = sharing.NewService(pool, a.boards, cfg.PublicAppURL, cfg.LeaseTTL)
 	return a
 }
 
@@ -69,7 +74,11 @@ func (a *App) Router() http.Handler {
 		api.Use(a.auth.Middleware)
 		api.Get("/health", a.health)
 		api.Mount("/auth", a.auth.Routes(a.authLimiter))
-		api.Mount("/boards", boards.NewHandlers(a.boards, a.auth, a.createLimiter).Routes())
+		shareHandlers := sharing.NewHandlers(a.share, a.auth, a.shareLimiter)
+		api.Mount("/boards", boards.NewHandlers(a.boards, a.auth, a.createLimiter).Routes(map[string]http.Handler{
+			"/links": shareHandlers.BoardRoutes(),
+		}))
+		api.Mount("/share", shareHandlers.PublicRoutes())
 	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -107,6 +116,10 @@ func (a *App) RunBackgroundJobs(ctx context.Context) {
 			a.generalLimiter.Sweep()
 			a.authLimiter.Sweep()
 			a.createLimiter.Sweep()
+			a.shareLimiter.Sweep()
+			if _, err := a.share.PurgeExpiredLeases(ctx); err != nil {
+				slog.Error("purge leases", "err", err)
+			}
 			if _, err := a.auth.DeleteExpiredSessions(ctx); err != nil {
 				slog.Error("delete expired sessions", "err", err)
 			}

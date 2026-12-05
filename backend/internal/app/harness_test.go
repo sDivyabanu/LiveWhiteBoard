@@ -49,6 +49,7 @@ func newEnv(t *testing.T, opts ...func(*App)) *testEnv {
 	a.generalLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	a.authLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	a.createLimiter = httpx.NewRateLimiter(1e6, 1e6)
+	a.shareLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	for _, o := range opts {
 		o(a)
 	}
