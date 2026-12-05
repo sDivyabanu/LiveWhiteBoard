@@ -48,6 +48,7 @@ func newEnv(t *testing.T, opts ...func(*App)) *testEnv {
 	// Tests make many requests from one IP; relax the limiters.
 	a.generalLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	a.authLimiter = httpx.NewRateLimiter(1e6, 1e6)
+	a.createLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	for _, o := range opts {
 		o(a)
 	}

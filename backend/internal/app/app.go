@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/auth"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/boards"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
 )
@@ -21,15 +22,18 @@ type App struct {
 	cfg  config.Config
 	pool *pgxpool.Pool
 
-	auth *auth.Service
+	auth   *auth.Service
+	boards *boards.Service
+	rooms  boards.Rooms
 
 	generalLimiter *httpx.RateLimiter
 	authLimiter    *httpx.RateLimiter
+	createLimiter  *httpx.RateLimiter
 }
 
 // New builds an App.
 func New(cfg config.Config, pool *pgxpool.Pool) *App {
-	return &App{
+	a := &App{
 		cfg:  cfg,
 		pool: pool,
 		auth: auth.NewService(pool, auth.Options{
@@ -39,7 +43,11 @@ func New(cfg config.Config, pool *pgxpool.Pool) *App {
 		}),
 		generalLimiter: httpx.NewRateLimiter(600, 120),
 		authLimiter:    httpx.NewRateLimiter(10, 10),
+		createLimiter:  httpx.NewRateLimiter(30, 10),
 	}
+	a.rooms = boards.NoopRooms{}
+	a.boards = boards.NewService(pool, a.rooms, cfg.GuestBoardTTL)
+	return a
 }
 
 // Router returns the HTTP handler for the whole API.
@@ -61,6 +69,7 @@ func (a *App) Router() http.Handler {
 		api.Use(a.auth.Middleware)
 		api.Get("/health", a.health)
 		api.Mount("/auth", a.auth.Routes(a.authLimiter))
+		api.Mount("/boards", boards.NewHandlers(a.boards, a.auth, a.createLimiter).Routes())
 	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -97,6 +106,7 @@ func (a *App) RunBackgroundJobs(ctx context.Context) {
 		case <-t.C:
 			a.generalLimiter.Sweep()
 			a.authLimiter.Sweep()
+			a.createLimiter.Sweep()
 			if _, err := a.auth.DeleteExpiredSessions(ctx); err != nil {
 				slog.Error("delete expired sessions", "err", err)
 			}
