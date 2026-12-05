@@ -161,7 +161,8 @@ export function Editor({
         )}
       </div>
 
-      <div className="absolute right-3 bottom-3 z-30 flex flex-col items-end gap-2">
+      {/* Kept above the bottom-right corner, where Liveblocks shows its badge on free plans. */}
+      <div className="absolute right-3 bottom-16 z-30 flex flex-col items-end gap-2">
         {exportError && (
           <div role="alert" className="card px-3 py-2 text-sm text-red-700">
             {exportError}
