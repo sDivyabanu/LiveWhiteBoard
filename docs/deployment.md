@@ -37,7 +37,7 @@ Target setup: **Supabase** (PostgreSQL), **Render** (Go API), **Vercel** (fronte
 ## 4. Vercel (frontend)
 
 1. Import the repository and set **Root Directory** to `frontend`. `vercel.json` sets the build (`npm run build` → `dist`).
-2. Edit the `/api/:path*` rewrite destination in [`frontend/vercel.json`](../frontend/vercel.json) to your Render URL (default: `https://livewhiteboard-api.onrender.com`). Vercel rewrites cannot read environment variables, so this is a committed value.
+2. Edit the `/api/:path*` rewrite destination in [`frontend/vercel.json`](../frontend/vercel.json) to your Render URL (currently `https://livewhiteboard-n02e.onrender.com`). Vercel rewrites cannot read environment variables, so this is a committed value.
 3. Leave `VITE_API_URL` **unset** so the app calls `/api` on its own origin.
 4. The second rewrite serves `index.html` for client routes (`/b/…`, `/s/…`, `/dashboard`).
 
