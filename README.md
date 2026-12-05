@@ -33,7 +33,7 @@ LiveWhiteBoard is a real-time collaborative whiteboard where you start as a gues
 | --- | --- |
 | [`backend/`](backend) | Go API: Chi, pgx and PostgreSQL migrations. Modular monolith: `auth`, `boards`, `sharing`, `collab`, `persistence`, `cleanup`. |
 | [`frontend/`](frontend) | React 19, TypeScript, Vite, Tailwind, React Konva, Zustand, Liveblocks + Yjs. |
-| [`docs/`](docs) | [Architecture](docs/architecture.md), [deployment](docs/deployment.md), [security](docs/security.md), [testing](docs/testing.md). |
+| [`docs/`](docs) | [Architecture](docs/architecture.md), [deployment](docs/deployment.md), [security](docs/security.md), [testing](docs/testing.md), [final report](docs/final-report.md), [HTML implementation report](docs/implementation-report.html). |
 | [`docker-compose.yml`](docker-compose.yml) | Local PostgreSQL and the API. |
 | [`render.yaml`](render.yaml) | Render Blueprint (API and cleanup cron job). |
 | [`frontend/vercel.json`](frontend/vercel.json) | Vercel build, `/api` rewrite and security headers. |

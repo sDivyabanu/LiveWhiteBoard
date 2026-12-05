@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>LiveWhiteBoard: implementation report</title>
+<style>
+  :root {
+    --ink: #0f172a; --muted: #475569; --line: #e2e8f0; --bg: #f8fafc; --card: #fff;
+    --brand: #4f46e5; --brand-soft: #eef2ff; --ok: #047857; --ok-soft: #ecfdf5; --warn: #92400e; --warn-soft: #fffbeb;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: linear-gradient(135deg, #312e81, var(--brand)); color: #fff; padding: 48px 24px 40px; }
+  header .wrap, main, footer { max-width: 1040px; margin: 0 auto; }
+  header h1 { margin: 0; font-size: 34px; letter-spacing: -0.02em; }
+  header p { margin: 6px 0 0; opacity: .9; }
+  nav { position: sticky; top: 0; z-index: 5; background: rgba(255,255,255,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  nav ul { max-width: 1040px; margin: 0 auto; padding: 10px 24px; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+  nav a { color: var(--muted); text-decoration: none; } nav a:hover { color: var(--brand); }
+  main { padding: 8px 24px 48px; }
+  section { margin-top: 36px; }
+  h2 { font-size: 22px; margin: 0 0 12px; padding-bottom: 6px; border-bottom: 2px solid var(--brand-soft); }
+  h3 { font-size: 16px; margin: 20px 0 6px; }
+  .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .card h3 { margin-top: 0; }
+  .stat { font-size: 28px; font-weight: 700; color: var(--brand); line-height: 1.1; }
+  .stat small { display: block; font-size: 13px; font-weight: 500; color: var(--muted); margin-top: 4px; }
+  table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14px; }
+  th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: #f1f5f9; font-weight: 600; } tr:last-child td { border-bottom: 0; }
+  code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+  code { background: #f1f5f9; padding: 1px 5px; border-radius: 4px; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 14px 16px; border-radius: 10px; overflow-x: auto; line-height: 1.45; }
+  pre code { background: none; padding: 0; color: inherit; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+  .ok { background: var(--ok-soft); color: var(--ok); } .warn { background: var(--warn-soft); color: var(--warn); }
+  .note { background: var(--warn-soft); border: 1px solid #fde68a; border-radius: 10px; padding: 12px 14px; }
+  ul.tight li { margin: 2px 0; }
+  a { color: var(--brand); }
+  footer { padding: 24px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); }
+  @media print { nav { display: none; } header { background: #312e81; } section { break-inside: avoid-page; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>LiveWhiteBoard</h1>
+    <p><strong>Draw. Share. Collaborate.</strong> Implementation report · 2026-12-05</p>
+  </div>
+</header>
+<nav aria-label="Sections">
+  <ul>
+    <li><a href="#summary">Summary</a></li><li><a href="#architecture">Architecture</a></li>
+    <li><a href="#features">Features</a></li><li><a href="#stack">Technology</a></li>
+    <li><a href="#database">Database</a></li><li><a href="#collaboration">Collaboration</a></li>
+    <li><a href="#security">Security</a></li><li><a href="#tests">Test results</a></li>
+    <li><a href="#deployment">Deployment</a></li><li><a href="#limitations">Limitations</a></li>
+  </ul>
+</nav>
+<main>
+  <section id="summary">
+    <h2>Project summary</h2>
+    <p>LiveWhiteBoard is a guest-first, real-time collaborative whiteboard. A visitor creates a board with one click, draws right away and shares a link. Friends join without an account and edit together. Accounts are optional: they add permanent boards, a dashboard, version history, advanced link controls and collaborator management.</p>
+    <div class="grid">
+      <div class="card"><div class="stat">10<small>pull requests, all merged</small></div></div>
+      <div class="card"><div class="stat">123<small>commits on main (110 regular, 13 merges)</small></div></div>
+      <div class="card"><div class="stat">91 / 91<small>frontend tests passed (12 files)</small></div></div>
+      <div class="card"><div class="stat">72<small>backend test functions, every package passing in CI with PostgreSQL</small></div></div>
+    </div>
+  </section>
+
+  <section id="architecture">
+    <h2>Architecture</h2>
+<pre><code> Browser (React SPA)
+   │  /api/*  same origin (Vite proxy in dev, Vercel rewrite in prod)
+   ▼
+ Go API (Chi, modular monolith) ───── PostgreSQL / Supabase
+   │  REST + secret key
+   ▼
+ Liveblocks ◄── WebSocket with a room token minted by the API ── Browser</code></pre>
+    <div class="grid">
+      <div class="card"><h3>Backend packages</h3>
+        <ul class="tight">
+          <li><code>auth</code>: accounts, sessions, guest identities</li>
+          <li><code>boards</code>: access roles, CRUD, claim and recover, collaborators, transfer, activity</li>
+          <li><code>sharing</code>: hashed links, race-safe redemption, connection leases</li>
+          <li><code>collab</code>: Liveblocks tokens, heartbeat, leave</li>
+          <li><code>persistence</code>: server-pulled snapshots</li>
+          <li><code>cleanup</code>: guest board expiry</li>
+          <li><code>httpx</code>, <code>security</code>, <code>config</code>, <code>db</code>: shared plumbing</li>
+        </ul></div>
+      <div class="card"><h3>Frontend modules</h3>
+        <ul class="tight">
+          <li><code>board/</code>: shape model and validation, Yjs <code>BoardDoc</code>, Konva canvas, tools, shortcuts, export</li>
+          <li><code>realtime/</code>: Liveblocks auth, Yjs binding, presence, heartbeat, persistence</li>
+          <li><code>pages/</code>: landing, auth, join, dashboard, board (share, people, history)</li>
+          <li><code>lib/</code>, <code>stores/</code>: API client, storage, session state</li>
+        </ul></div>
+    </div>
+  </section>
+
+  <section id="features">
+    <h2>Features</h2>
+    <table>
+      <tr><th>Area</th><th>Implemented</th></tr>
+      <tr><td>Guest flow</td><td>Create without an account, draw, share view or edit links, join through a link, export</td></tr>
+      <tr><td>Tools</td><td>Pencil, eraser, rectangle, circle, line, arrow, text, sticky notes</td></tr>
+      <tr><td>Editing</td><td>Select, multi-select (shift and marquee), move, resize, rotate, delete; colors, fill, stroke width, font size, layer order; undo and redo; copy, cut, paste, duplicate; shortcuts</td></tr>
+      <tr><td>Canvas</td><td>Pan, zoom, fit to screen; dots, lines or no grid</td></tr>
+      <tr><td>Export</td><td>PNG, SVG, PDF of the whole board</td></tr>
+      <tr><td>Collaboration</td><td>Live cursors, stroke previews, participants with roles, follow viewport, connection status and reconnect, concurrent text merging</td></tr>
+      <tr><td>Sharing</td><td>Multiple links; signed-in owners also get expiry (1h / 24h / 7d / custom / never), max total participants, max simultaneous participants and a password; usage display, edit, revoke</td></tr>
+      <tr><td>Accounts</td><td>Registration, login, dashboard (search, rename, delete), collaborators, ownership transfer</td></tr>
+      <tr><td>Migration</td><td>Guest board → account in one transaction, requiring proof of ownership (cookie or owner key); owner-key recovery on another device</td></tr>
+      <tr><td>History</td><td>Autosaves, named versions, restore with an automatic restore point, activity log</td></tr>
+      <tr><td>Lifecycle</td><td>Guest boards expire 24 h after the last activity (configurable); cleanup deletes the room, then the row</td></tr>
+    </table>
+  </section>
+
+  <section id="stack">
+    <h2>Technology stack</h2>
+    <table>
+      <tr><th>Layer</th><th>Technology</th></tr>
+      <tr><td>Frontend</td><td>React 19, TypeScript 7, Vite 8, Tailwind CSS 4, React Konva, Zustand 5, React Router 7</td></tr>
+      <tr><td>Real-time</td><td>Liveblocks 3 (<code>@liveblocks/client</code>, <code>@liveblocks/react</code>, <code>@liveblocks/yjs</code>), Yjs 13</td></tr>
+      <tr><td>Backend</td><td>Go 1.26, Chi v5, pgx v5, bcrypt</td></tr>
+      <tr><td>Database</td><td>PostgreSQL 17 (Supabase-compatible), embedded SQL migrations</td></tr>
+      <tr><td>Tooling</td><td>Vitest 5, Testing Library, oxlint, Prettier, gofmt, go vet, GitHub Actions</td></tr>
+      <tr><td>Infrastructure</td><td>Docker (distroless), Docker Compose, Vercel, Render, Supabase, Liveblocks. No Redis: single-instance in-memory rate limits are enough for now.</td></tr>
+    </table>
+  </section>
+
+  <section id="database">
+    <h2>Database overview</h2>
+    <table>
+      <tr><th>Table</th><th>Purpose</th></tr>
+      <tr><td><code>users</code>, <code>sessions</code></td><td>Accounts (citext email, bcrypt) and login sessions (token hash, expiry)</td></tr>
+      <tr><td><code>guest_identities</code></td><td>Anonymous browser identities (token hash)</td></tr>
+      <tr><td><code>whiteboards</code></td><td>Owner user <em>or</em> guest, owner-key hash, temporary or permanent, <code>expires_at</code></td></tr>
+      <tr><td><code>share_links</code></td><td>Token hash and hint, permission, expiry, max unique and max concurrent, password hash, <code>unique_count</code> bounded by a CHECK, revoked</td></tr>
+      <tr><td><code>board_members</code></td><td>Collaborators and link participants (counted per account or guest)</td></tr>
+      <tr><td><code>connection_leases</code></td><td>Simultaneous-participant slots with a TTL, renewed by heartbeat</td></tr>
+      <tr><td><code>board_snapshots</code></td><td>Yjs state bytes, SHA-256, kind (auto, manual, restore), label, author</td></tr>
+      <tr><td><code>board_activity</code></td><td>Audit log</td></tr>
+    </table>
+  </section>
+
+  <section id="collaboration">
+    <h2>Collaboration design</h2>
+    <div class="grid">
+      <div class="card"><h3>Shared document</h3><p>The Yjs map <code>objects</code> maps each object id to a <code>Y.Map</code> of properties. Text is <code>Y.Text</code> edited with minimal diffs, so concurrent edits merge per property and per character. Undo covers only your own changes. Every object read from the document is validated.</p></div>
+      <div class="card"><h3>Room access</h3><p>The Liveblocks <code>authEndpoint</code> calls the API. The API checks the board, role, link state and simultaneous slots, then mints a token: <code>room:write</code> for editors, or <code>room:read</code> + <code>room:presence:write</code> for viewers.</p></div>
+      <div class="card"><h3>Presence</h3><p>Shared presence carries the cursor, the visible viewport and the in-progress stroke. It drives live cursors, stroke previews, follow mode and the participant list.</p></div>
+      <div class="card"><h3>Liveness</h3><p>A 30-second heartbeat renews the lease and reports the role. A role change triggers a reconnect with a new token; a revocation disconnects. The slot is released when the page closes.</p></div>
+      <div class="card"><h3>Persistence</h3><p>After edits, the client asks for a snapshot (3 s debounce, 15 s maximum wait). The server pulls the document from Liveblocks, skips unchanged states and applies retention. Empty rooms are restored from the latest snapshot.</p></div>
+      <div class="card"><h3>Restore</h3><p>Restoring saves a restore point first, then rewrites the shared document to the chosen version for everyone, keeping object identities.</p></div>
+    </div>
+  </section>
+
+  <section id="security">
+    <h2>Security measures</h2>
+    <ul>
+      <li>The Liveblocks <strong>secret key is backend-only</strong>. It is never in <code>VITE_</code> variables, responses, logs or git, and the frontend needs no Liveblocks key.</li>
+      <li>All tokens (sessions, guests, links, owner keys) are 256-bit random values stored as SHA-256 hashes. Passwords use bcrypt.</li>
+      <li>HTTP-only, <code>SameSite=Lax</code> cookies, required to be <code>Secure</code> in production. CSRF protection uses a custom request header and an Origin allow-list.</li>
+      <li>Rate limits on the API, auth, board creation, sharing and owner-key recovery. The client IP is derived from a fixed number of trusted proxy hops, so it cannot be spoofed.</li>
+      <li>Every role is checked on the server, and inaccessible boards return 404. Read-only is enforced by Liveblocks permissions <em>and</em> every write API.</li>
+      <li>Link redemption uses row locks and a database CHECK. In a test, 20 concurrent joins competed for 3 slots and exactly 3 succeeded.</li>
+      <li>Claiming a guest board requires proof of ownership. Owner keys never appear in URLs.</li>
+      <li>Strict JSON decoding, body limits, safe error messages with request ids, and security headers.</li>
+    </ul>
+  </section>
+
+  <section id="tests">
+    <h2>Test results</h2>
+    <table>
+      <tr><th>Suite</th><th>Result</th><th>Source</th></tr>
+      <tr><td>Frontend unit and component (Vitest)</td><td><span class="pill ok">12 files · 91 passed · 0 failed</span></td><td>Local run, 2026-12-05</td></tr>
+      <tr><td>Frontend lint (oxlint, deny warnings), Prettier, <code>tsc -b</code>, build</td><td><span class="pill ok">All clean</span></td><td>Local and CI</td></tr>
+      <tr><td>Backend without a database</td><td><span class="pill ok">30 passed (34 with subtests)</span> <span class="pill warn">42 skipped</span></td><td>Local; the skipped tests need <code>TEST_DATABASE_URL</code></td></tr>
+      <tr><td>Backend with PostgreSQL 17 (<code>go test -race</code>)</td><td><span class="pill ok">All packages ok</span></td><td>GitHub Actions on every PR (for example run 47503232188, PR #10)</td></tr>
+      <tr><td>Manual editor check in Chromium</td><td><span class="pill ok">Passed after 2 fixes</span></td><td>Drawing, move, undo, text and notes, delete, eraser, fit, PNG/SVG/PDF export, read-only</td></tr>
+      <tr><td>Real Liveblocks two-browser session</td><td><span class="pill warn">Not run</span></td><td>Needs a Liveblocks secret key</td></tr>
+      <tr><td>Deployed environment</td><td><span class="pill warn">Not deployed</span></td><td>Needs accounts on Vercel, Render and Supabase</td></tr>
+    </table>
+  </section>
+
+  <section id="deployment">
+    <h2>Deployment instructions</h2>
+    <ol>
+      <li><strong>Liveblocks</strong>: create a project and copy the <code>sk_prod_…</code> secret key.</li>
+      <li><strong>Supabase</strong>: create a project and copy the session-pooler connection string. Migrations run automatically.</li>
+      <li><strong>Render</strong>: New → Blueprint from this repository (<code>render.yaml</code>). Enter <code>DATABASE_URL</code>, <code>LIVEBLOCKS_SECRET_KEY</code>, <code>CORS_ALLOWED_ORIGINS</code> and <code>PUBLIC_APP_URL</code>.</li>
+      <li><strong>Vercel</strong>: import with root <code>frontend</code>. Point the <code>/api</code> rewrite in <code>vercel.json</code> at the Render URL. Leave <code>VITE_API_URL</code> empty.</li>
+      <li><strong>Verify</strong>: <code>/healthz</code>, then <code>/api/health</code> through Vercel, then a two-browser session with edit and view-only links, then revocation.</li>
+    </ol>
+<pre><code># Local development
+docker compose up -d db
+cd backend &amp;&amp; cp .env.example .env   # add LIVEBLOCKS_SECRET_KEY=sk_dev_…
+set -a; . ./.env; set +a; go run ./cmd/server
+cd ../frontend &amp;&amp; npm ci &amp;&amp; npm run dev</code></pre>
+    <p>The full guide is in <code>docs/deployment.md</code>.</p>
+  </section>
+
+  <section id="limitations">
+    <h2>Remaining limitations</h2>
+    <div class="note">Real-time behavior is verified with unit tests and a Liveblocks fake, not yet against the live service. Run the two-browser check after configuring the keys.</div>
+    <ul>
+      <li>A revoked participant who is already connected is disconnected by their client within one heartbeat (30 s). The server cannot close an open Liveblocks socket.</li>
+      <li>Rate limits are in-memory, which suits a single instance. Scaling out needs a shared store.</li>
+      <li>Guests can copy a link's full URL only in the browser that created it, because tokens are stored hashed.</li>
+      <li>No pinch-to-zoom gesture and no Playwright end-to-end suite yet.</li>
+      <li>The Render URL in <code>vercel.json</code> is a committed default that may need editing.</li>
+      <li>PR #1's merge commit has a GitHub identity (merged with the web button). Every other commit is authored and committed by sDivyabanu, and there are no co-author trailers.</li>
+    </ul>
+  </section>
+</main>
+<footer>LiveWhiteBoard · generated 2026-12-05 · results above come from actual local runs and GitHub Actions; nothing is estimated.</footer>
+</body>
+</html>
