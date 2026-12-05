@@ -14,6 +14,7 @@ import (
 
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/liveblocks/lbtest"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/testutil"
 )
 
@@ -23,6 +24,7 @@ type testEnv struct {
 	srv  *httptest.Server
 	app  *App
 	pool *pgxpool.Pool
+	lb   *lbtest.Fake
 }
 
 func testConfig() config.Config {
@@ -44,7 +46,9 @@ func testConfig() config.Config {
 func newEnv(t *testing.T, opts ...func(*App)) *testEnv {
 	t.Helper()
 	pool := testutil.NewDB(t)
-	a := New(testConfig(), pool)
+	fake := lbtest.NewFake()
+	t.Cleanup(fake.Close)
+	a := New(testConfig(), pool, fake.Client())
 	// Tests make many requests from one IP; relax the limiters.
 	a.generalLimiter = httpx.NewRateLimiter(1e6, 1e6)
 	a.authLimiter = httpx.NewRateLimiter(1e6, 1e6)
@@ -55,7 +59,7 @@ func newEnv(t *testing.T, opts ...func(*App)) *testEnv {
 	}
 	srv := httptest.NewServer(a.Router())
 	t.Cleanup(srv.Close)
-	return &testEnv{t: t, srv: srv, app: a, pool: pool}
+	return &testEnv{t: t, srv: srv, app: a, pool: pool, lb: fake}
 }
 
 // client is an independent browser: it has its own cookie jar.
