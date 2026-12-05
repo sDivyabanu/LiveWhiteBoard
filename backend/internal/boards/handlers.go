@@ -23,8 +23,9 @@ func NewHandlers(svc *Service, authSvc *auth.Service, createLimiter *httpx.RateL
 	return &Handlers{svc: svc, auth: authSvc, limiter: createLimiter}
 }
 
-// Routes mounts /api/boards.
-func (h *Handlers) Routes() http.Handler {
+// Routes mounts /api/boards. sub mounts additional per-board routers (for
+// example "/links") under /api/boards/{boardID}.
+func (h *Handlers) Routes(sub map[string]http.Handler) http.Handler {
 	r := chi.NewRouter()
 	r.With(h.limiter.Middleware("board-create")).Post("/", httpx.H(h.create))
 	r.With(auth.RequireUser).Get("/", httpx.H(h.list))
@@ -40,6 +41,9 @@ func (h *Handlers) Routes() http.Handler {
 		r.Delete("/members/{memberID}", httpx.H(h.removeMember))
 		r.Post("/transfer", httpx.H(h.transfer))
 		r.Get("/activity", httpx.H(h.activity))
+		for path, handler := range sub {
+			r.Mount(path, handler)
+		}
 	})
 	return r
 }
