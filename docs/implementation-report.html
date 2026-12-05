@@ -183,7 +183,7 @@
       <tr><td>Backend without a database</td><td><span class="pill ok">30 passed (34 with subtests)</span> <span class="pill warn">42 skipped</span></td><td>Local; the skipped tests need <code>TEST_DATABASE_URL</code></td></tr>
       <tr><td>Backend with PostgreSQL 17 (<code>go test -race</code>)</td><td><span class="pill ok">All packages ok</span></td><td>GitHub Actions on every PR (for example run 47503232188, PR #10)</td></tr>
       <tr><td>Manual editor check in Chromium</td><td><span class="pill ok">Passed after 2 fixes</span></td><td>Drawing, move, undo, text and notes, delete, eraser, fit, PNG/SVG/PDF export, read-only</td></tr>
-      <tr><td>Real Liveblocks two-browser session</td><td><span class="pill warn">Not run</span></td><td>Needs a Liveblocks secret key</td></tr>
+      <tr><td>Live two-browser session (Supabase + Liveblocks dev key)</td><td><span class="pill ok">Passed</span></td><td>Join through an edit link, sync both ways, revocation, view-only token (<code>room:read</code> + <code>room:presence:write</code>), snapshots, refresh</td></tr>
       <tr><td>Deployed environment</td><td><span class="pill warn">Not deployed</span></td><td>Needs accounts on Vercel, Render and Supabase</td></tr>
     </table>
   </section>
@@ -207,7 +207,7 @@ cd ../frontend &amp;&amp; npm ci &amp;&amp; npm run dev</code></pre>
 
   <section id="limitations">
     <h2>Remaining limitations</h2>
-    <div class="note">Real-time behavior is verified with unit tests and a Liveblocks fake, not yet against the live service. Run the two-browser check after configuring the keys.</div>
+    <div class="note">Real-time behavior was checked live once, by hand, in two browsers. Automated tests use a Liveblocks fake. A deliberate network interruption and the deployed environment have not been tested yet.</div>
     <ul>
       <li>A revoked participant who is already connected is disconnected by their client within one heartbeat (30 s). The server cannot close an open Liveblocks socket.</li>
       <li>Rate limits are in-memory, which suits a single instance. Scaling out needs a shared store.</li>

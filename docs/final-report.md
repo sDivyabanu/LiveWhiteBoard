@@ -45,7 +45,7 @@ Implemented and covered by automated tests, plus a manual browser check of the e
 - **Persistence**: server-pulled snapshots with retention, named versions, restore with an automatic restore point, recovery of empty rooms, activity log.
 - **Guest board expiry** 24 h after the last activity (configurable), with server-side cleanup of the database rows and the Liveblocks rooms.
 
-Not verified end-to-end (see §17 and §22): live sessions against the real Liveblocks service, and the deployed environment.
+Verified live with Supabase and Liveblocks in two browsers on 2026-12-05 (see [testing.md](testing.md#live-two-browser-check-2026-12-05)). Not yet verified: the deployed environment.
 
 ## 3. Frontend architecture
 
@@ -221,7 +221,15 @@ See [security.md](security.md). Summary:
   - API integration tests against PostgreSQL through the real router, with a fake Liveblocks (40 tests in `internal/app`): auth, boards, claim and recovery, collaborators, sharing limits and races, revocation, expiry, permission changes, room authorization, heartbeat limits, snapshots, retention and cleanup.
 - **Frontend**: Vitest + Testing Library, 12 files covering the model and document, clipboard, editor UI, shortcuts, real-time auth, scheduling and recovery, all pages and dialogs.
 - **Manual**: the editor in Chromium on a temporary harness page. Covered drawing, select and move, undo, text and notes, delete, eraser, fit, export to all three formats, and read-only. This check found two defects, which were fixed in PR #10: focus loss on new notes, and oversized PDF exports.
-- **Not performed**: real Liveblocks sessions between two browsers, tests against the deployed stack, and browser end-to-end automation (Playwright).
+- **Live two-browser check** with the local API on Supabase and a Liveblocks dev key. Covered:
+  - guest board creation;
+  - joining through an edit link without an account, with sync in both directions;
+  - revocation disconnecting the friend within the heartbeat window;
+  - a view-only link (UI disabled, and the real token contains only `room:read` + `room:presence:write`);
+  - autosaves in Supabase, and the board surviving a refresh.
+
+  This check found the Liveblocks badge covering the Export button, which is now fixed.
+- **Not performed**: tests against the deployed stack, a deliberate network cut, and browser end-to-end automation (Playwright).
 
 ## 18. Exact test results
 
@@ -292,7 +300,7 @@ Ready to deploy, but **not deployed**:
 
 ## 23. Known limitations
 
-- Real-time behavior was verified against a Liveblocks fake and by unit tests, not against the live service.
+- Real-time behavior is covered automatically only against a Liveblocks fake. The real service was checked manually, once.
 - Revocation is effective for new tokens immediately. A client that is already connected is disconnected by itself within one heartbeat (30 s), because the server cannot close an existing Liveblocks socket.
 - Rate limits are in-memory (single instance). Horizontal scaling would need a shared store; Redis was deliberately not added.
 - Guests can copy a link's full URL again only in the browser that created it, because tokens are stored hashed.
@@ -350,11 +358,12 @@ This report is added by a separate pull request opened after #10.
 Definition-of-done status:
 
 - **Done and tested in code**: items 1–5, 10 and 12–20, including the API-level enforcement of read-only links, expiry, limits and revocation.
-- **Implemented but not yet verified against the live services**: items 6–9 (a friend joins, both see and edit the same board, changes synchronize) and 11 (survives refresh and network interruptions). These depend on real Liveblocks and must be checked after configuring the keys (§22).
+- **Verified live on 2026-12-05**: items 6–10 (a friend joins, both edit, changes sync, view-only is enforced) and the refresh part of item 11.
+- **Not yet verified**: recovery from a deliberate network interruption (item 11), and everything on the deployed environment.
 
 Suggested next steps:
 
-1. Configure Liveblocks and run the two-browser verification.
+1. Test a deliberate network interruption and reconnection.
 2. Deploy and complete the deployment checks.
 3. Add a Playwright end-to-end suite (two contexts: draw, share, join, read-only, revoke).
 4. Add a shared rate-limit store if running more than one API instance.

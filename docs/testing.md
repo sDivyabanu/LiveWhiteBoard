@@ -68,10 +68,29 @@ The editor was mounted on a local Yjs document, with no backend, in a temporary 
 - SVG, PNG and PDF exports produce valid files. PDF export now compresses the embedded image: 5.8 KB for a simple board instead of 540 KB.
 - Read-only mode: editing tools are disabled, the "View only" badge is shown, and drawing attempts change nothing.
 
-Live collaboration between two browsers was **not** checked, because it needs a running API with a database and a Liveblocks key.
+The live two-browser check below was done separately.
+
+## Live two-browser check (2026-12-05)
+
+Setup: the local API was connected to the project's Supabase database (session pooler) and a Liveblocks development key. The frontend ran on the Vite dev server. The owner used `localhost:5173` and the friend used `127.0.0.1:5173`, so each had its own cookies and guest identity.
+
+| Step | Result |
+| --- | --- |
+| Guest creates a board without an account | Board opened, connection status "Connected" |
+| Owner creates an edit link; friend opens it and joins without an account | Joined; both participants are listed on both sides |
+| Friend sees the owner's strokes, including strokes drawn after joining | Yes |
+| Friend draws a rectangle; it appears on the owner's board | Yes |
+| Owner revokes the edit link | The friend's tab showed "You no longer have access" within the 30 s heartbeat window |
+| Friend joins with a view-only link | Tools disabled, "View only" badge shown, drawing attempts change nothing |
+| Server-side read-only | The real Liveblocks token issued to the viewer contains only `room:read` and `room:presence:write` |
+| Persistence | Three autosave snapshots stored in Supabase; after a page refresh the board reloads with all content |
+
+Found and fixed: the "Powered by Liveblocks" badge, shown on free plans, covered the Export button. The export controls now sit above it.
+
+Not checked: deliberately cutting the network connection, link expiry and participant limits in the browser (covered by API tests), and the deployed environment.
 
 ## Not covered by automated tests
 
-- A run against the **real Liveblocks service**, which needs a secret key. Token issuance, room creation and `ydoc-binary` reads are tested only against the fake.
+- Automated runs against the **real Liveblocks service**. CI uses the fake; the real service was checked manually once (see above).
 - **Canvas pointer interactions** (drawing, dragging, transforming). Konva needs a real canvas, which jsdom does not provide. These need manual checks or a browser-based end-to-end suite such as Playwright.
-- **Multi-browser real-time sessions.** See the verification steps in [deployment.md](deployment.md#5-verify).
+- **Automated multi-browser sessions** (for example with Playwright). The manual check above covers the main flow.
