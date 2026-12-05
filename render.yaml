@@ -1,0 +1,56 @@
+# Render Blueprint for the LiveWhiteBoard API and its cleanup job.
+# Secrets use `sync: false`: Render asks for their values when the Blueprint
+# is created and never stores them in this file.
+services:
+  - type: web
+    name: livewhiteboard-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_SIMPLE_PROTOCOL
+        value: "false"
+      - key: LIVEBLOCKS_SECRET_KEY
+        sync: false
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+      - key: PUBLIC_APP_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      # Browser -> Vercel rewrite -> Render proxy -> API.
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"
+      - key: GUEST_BOARD_TTL
+        value: 24h
+      - key: CLEANUP_INTERVAL
+        value: 10m
+      - key: RUN_MIGRATIONS
+        value: "true"
+
+  # Runs one cleanup pass every 15 minutes. The API also cleans up in the
+  # background, but free web services sleep when idle; the cron job keeps
+  # expired guest boards from lingering. Cron jobs are a paid Render feature.
+  - type: cron
+    name: livewhiteboard-cleanup
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    schedule: "*/15 * * * *"
+    dockerCommand: /app/cleanup
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: LIVEBLOCKS_SECRET_KEY
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
