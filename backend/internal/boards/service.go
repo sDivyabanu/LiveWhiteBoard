@@ -190,11 +190,16 @@ func RoleOf(ctx context.Context, q Querier, b Board, a auth.Actor) (Role, error)
 // Access loads a board and the actor's role, returning ErrNotFound when the
 // actor has no access at all.
 func (s *Service) Access(ctx context.Context, id string, a auth.Actor) (Board, error) {
-	b, err := load(ctx, s.pool, id, false)
+	return AccessWith(ctx, s.pool, id, a)
+}
+
+// AccessWith is Access using the given querier (e.g. an open transaction).
+func AccessWith(ctx context.Context, q Querier, id string, a auth.Actor) (Board, error) {
+	b, err := load(ctx, q, id, false)
 	if err != nil {
 		return Board{}, err
 	}
-	role, err := RoleOf(ctx, s.pool, b, a)
+	role, err := RoleOf(ctx, q, b, a)
 	if err != nil {
 		return Board{}, err
 	}
