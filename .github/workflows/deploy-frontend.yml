@@ -30,7 +30,17 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      # This repository uses Git's SHA-256 object format, which
+      # actions/checkout cannot fetch yet, so clone with plain git.
+      - name: Checkout
+        working-directory: ${{ github.workspace }}
+        env:
+          TOKEN: ${{ github.token }}
+          REF: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" clone --depth 1 --branch "$REF" "https://github.com/$REPO.git" .
       - uses: actions/setup-node@v4
         with:
           node-version: 22
