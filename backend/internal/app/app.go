@@ -1,0 +1,88 @@
+// Package app wires configuration, storage and HTTP modules into one router.
+package app
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
+)
+
+// App holds the long-lived dependencies of the server.
+type App struct {
+	cfg  config.Config
+	pool *pgxpool.Pool
+
+	generalLimiter *httpx.RateLimiter
+}
+
+// New builds an App.
+func New(cfg config.Config, pool *pgxpool.Pool) *App {
+	return &App{
+		cfg:            cfg,
+		pool:           pool,
+		generalLimiter: httpx.NewRateLimiter(600, 120),
+	}
+}
+
+// Router returns the HTTP handler for the whole API.
+func (a *App) Router() http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.RequestIDMiddleware)
+	r.Use(httpx.ClientIPMiddleware(a.cfg.TrustedProxyHops))
+	r.Use(middleware.Recoverer)
+	r.Use(httpx.Logger)
+	r.Use(httpx.SecurityHeaders(a.cfg.IsProduction()))
+	r.Use(httpx.CORS(a.cfg.AllowedOrigins))
+
+	r.Get("/healthz", a.health)
+
+	r.Route("/api", func(api chi.Router) {
+		api.Use(a.generalLimiter.Middleware("api"))
+		api.Use(httpx.CSRF(a.cfg.AllowedOrigins))
+		api.Use(httpx.BodyLimit(a.cfg.MaxBodyBytes))
+		api.Get("/health", a.health)
+	})
+
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, r, httpx.NotFound("Not found."))
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, r, &httpx.Error{Status: 405, Code: "method_not_allowed", Message: "Method not allowed."})
+	})
+	return r
+}
+
+func (a *App) health(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+	defer cancel()
+	if err := a.pool.Ping(ctx); err != nil {
+		httpx.JSON(w, http.StatusServiceUnavailable, map[string]any{"status": "degraded", "database": "unreachable"})
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"status":     "ok",
+		"database":   "ok",
+		"liveblocks": a.cfg.LiveblocksSecretKey != "",
+	})
+}
+
+// RunBackgroundJobs runs periodic maintenance until ctx is cancelled.
+func (a *App) RunBackgroundJobs(ctx context.Context) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			a.generalLimiter.Sweep()
+		}
+	}
+}
