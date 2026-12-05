@@ -1,0 +1,40 @@
+# Local development stack: PostgreSQL + the Go API.
+# The frontend runs with `npm run dev` (Vite proxies /api to the API).
+#
+#   docker compose up -d db          # database only (for `go run` / tests)
+#   docker compose up --build        # database + API
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: lwb
+      POSTGRES_PASSWORD: lwb
+      POSTGRES_DB: livewhiteboard
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lwb -d livewhiteboard"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: ./backend/.env
+        required: false
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgres://lwb:lwb@db:5432/livewhiteboard?sslmode=disable
+      CORS_ALLOWED_ORIGINS: http://localhost:5173
+      PUBLIC_APP_URL: http://localhost:5173
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
