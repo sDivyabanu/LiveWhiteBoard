@@ -13,8 +13,12 @@ import (
 
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/auth"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/boards"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/cleanup"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/collab"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/liveblocks"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/persistence"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/sharing"
 )
 
@@ -23,10 +27,13 @@ type App struct {
 	cfg  config.Config
 	pool *pgxpool.Pool
 
-	auth   *auth.Service
-	boards *boards.Service
-	rooms  boards.Rooms
-	share  *sharing.Service
+	auth    *auth.Service
+	boards  *boards.Service
+	rooms   boards.Rooms
+	share   *sharing.Service
+	lb      *liveblocks.Client
+	collab  *collab.Service
+	persist *persistence.Service
 
 	generalLimiter *httpx.RateLimiter
 	authLimiter    *httpx.RateLimiter
@@ -34,8 +41,9 @@ type App struct {
 	shareLimiter   *httpx.RateLimiter
 }
 
-// New builds an App.
-func New(cfg config.Config, pool *pgxpool.Pool) *App {
+// New builds an App. lb is the Liveblocks REST client (it may be
+// unconfigured, in which case real-time endpoints answer 503).
+func New(cfg config.Config, pool *pgxpool.Pool, lb *liveblocks.Client) *App {
 	a := &App{
 		cfg:  cfg,
 		pool: pool,
@@ -49,9 +57,16 @@ func New(cfg config.Config, pool *pgxpool.Pool) *App {
 		createLimiter:  httpx.NewRateLimiter(30, 10),
 		shareLimiter:   httpx.NewRateLimiter(20, 10),
 	}
-	a.rooms = boards.NoopRooms{}
+	a.lb = lb
+	a.rooms = liveblocks.Rooms{C: lb}
 	a.boards = boards.NewService(pool, a.rooms, cfg.GuestBoardTTL)
 	a.share = sharing.NewService(pool, a.boards, cfg.PublicAppURL, cfg.LeaseTTL)
+	a.collab = collab.NewService(lb, a.share, a.boards)
+	a.persist = persistence.NewService(pool, lb, a.boards, persistence.Options{
+		MinInterval: cfg.SnapshotEvery,
+		Keep:        cfg.SnapshotsKept,
+		MaxBytes:    cfg.MaxSnapshotLen,
+	})
 	return a
 }
 
@@ -76,8 +91,11 @@ func (a *App) Router() http.Handler {
 		api.Mount("/auth", a.auth.Routes(a.authLimiter))
 		shareHandlers := sharing.NewHandlers(a.share, a.auth, a.shareLimiter)
 		api.Mount("/boards", boards.NewHandlers(a.boards, a.auth, a.createLimiter).Routes(map[string]http.Handler{
-			"/links": shareHandlers.BoardRoutes(),
+			"/links":     shareHandlers.BoardRoutes(),
+			"/presence":  a.collab.BoardRoutes(),
+			"/snapshots": a.persist.Routes(),
 		}))
+		api.Mount("/liveblocks", a.collab.Routes())
 		api.Mount("/share", shareHandlers.PublicRoutes())
 	})
 
@@ -100,18 +118,32 @@ func (a *App) health(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, map[string]any{
 		"status":     "ok",
 		"database":   "ok",
-		"liveblocks": a.cfg.LiveblocksSecretKey != "",
+		"liveblocks": a.lb.Configured(),
 	})
+}
+
+// RunCleanup runs one guest-board cleanup pass.
+func (a *App) RunCleanup(ctx context.Context) (cleanup.Result, error) {
+	return cleanup.Run(ctx, a.pool, a.rooms)
 }
 
 // RunBackgroundJobs runs periodic maintenance until ctx is cancelled.
 func (a *App) RunBackgroundJobs(ctx context.Context) {
 	t := time.NewTicker(5 * time.Minute)
 	defer t.Stop()
+	c := time.NewTicker(a.cfg.CleanupEvery)
+	defer c.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-c.C:
+			res, err := a.RunCleanup(ctx)
+			if err != nil {
+				slog.Error("cleanup", "err", err)
+			} else if res.BoardsDeleted > 0 || res.RoomsFailed > 0 {
+				slog.Info("cleanup", "boards_deleted", res.BoardsDeleted, "rooms_failed", res.RoomsFailed)
+			}
 		case <-t.C:
 			a.generalLimiter.Sweep()
 			a.authLimiter.Sweep()
