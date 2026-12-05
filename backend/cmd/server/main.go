@@ -14,6 +14,7 @@ import (
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/app"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/db"
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/liveblocks"
 )
 
 func main() {
@@ -46,7 +47,7 @@ func run() error {
 		slog.Info("migrations complete", "applied", applied)
 	}
 
-	a := app.New(cfg, pool)
+	a := app.New(cfg, pool, liveblocks.New(cfg.LiveblocksBaseURL, cfg.LiveblocksSecretKey))
 	go a.RunBackgroundJobs(ctx)
 
 	srv := &http.Server{
