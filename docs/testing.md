@@ -53,7 +53,7 @@ Backend API tests replace Liveblocks with an in-memory fake (`internal/liveblock
 ## Latest recorded results
 
 - **Frontend**, local run on 2026-12-05, `npx vitest run`: 12 files, 91 tests passed. Lint, format check, typecheck and build passed.
-- **Backend**, local run without a database: 34 tests passed and 42 database tests skipped (`internal/app` 40, `internal/db` 2).
+- **Backend**, local run without a database: 72 test functions. 30 passed (34 results counting subtests) and 42 database tests skipped (`internal/app` 40, `internal/db` 2).
 - **Backend in CI** with PostgreSQL (`go test -race -count=1 ./...`): every package `ok`, including `internal/app` and `internal/db`. See the Actions runs on each pull request.
 
 ## Manual browser check (2026-12-05)
