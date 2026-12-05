@@ -29,8 +29,6 @@ function write(key: string, value: unknown) {
   }
 }
 
-const ADJECTIVES = ['Swift', 'Calm', 'Bright', 'Bold', 'Clever', 'Happy', 'Brave', 'Witty', 'Sunny', 'Lucky']
-const ANIMALS = ['Otter', 'Falcon', 'Panda', 'Koala', 'Fox', 'Heron', 'Lynx', 'Dolphin', 'Owl', 'Tiger']
 export const COLORS = [
   '#e11d48',
   '#ea580c',
@@ -44,6 +42,11 @@ export const COLORS = [
   '#0d9488',
 ]
 
+// Names that older versions generated automatically ("Swift Otter"). They are
+// cleared so every guest shows the name they typed, or "Guest".
+const LEGACY_GENERATED_NAME =
+  /^(Swift|Calm|Bright|Bold|Clever|Happy|Brave|Witty|Sunny|Lucky) (Otter|Falcon|Panda|Koala|Fox|Heron|Lynx|Dolphin|Owl|Tiger)$/
+
 function pick<T>(list: T[]): T {
   return list[Math.floor(Math.random() * list.length)]
 }
@@ -53,18 +56,25 @@ export interface Identity {
   color: string
 }
 
-/** The guest's display identity, generated once and remembered. */
+/**
+ * The guest's display identity. The name is empty until the guest types one
+ * (the server then shows them as "Guest"); the cursor color is picked once.
+ */
 export function getIdentity(): Identity {
-  let id = read<Identity | null>('identity', null)
-  if (!id || typeof id.name !== 'string' || typeof id.color !== 'string') {
-    id = { name: `${pick(ADJECTIVES)} ${pick(ANIMALS)}`, color: pick(COLORS) }
-    write('identity', id)
+  const stored = read<Partial<Identity> | null>('identity', null)
+  let name = typeof stored?.name === 'string' ? stored.name : ''
+  let color = typeof stored?.color === 'string' ? stored.color : ''
+  const generated = LEGACY_GENERATED_NAME.test(name)
+  if (generated) name = ''
+  if (!color || generated) {
+    color ||= pick(COLORS)
+    write('identity', { name, color })
   }
-  return id
+  return { name, color }
 }
 
 export function setIdentity(id: Identity) {
-  write('identity', { name: id.name.trim().slice(0, 40) || 'Guest', color: id.color })
+  write('identity', { name: id.name.trim().slice(0, 40), color: id.color })
 }
 
 export function getRecoveryKey(boardId: string): string | null {

@@ -73,6 +73,10 @@ export default function JoinPage() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
+    if (!user && !name.trim()) {
+      setError('Enter your name so others know who you are.')
+      return
+    }
     void join(info.requiresPassword && !info.alreadyMember ? password : undefined)
   }
 
@@ -100,6 +104,9 @@ export default function JoinPage() {
                 className="input"
                 value={name}
                 maxLength={40}
+                placeholder="e.g. Alex"
+                autoComplete="nickname"
+                required
                 onChange={(e) => setName(e.target.value)}
               />
               <p className="mt-1 text-xs text-slate-500">Shown next to your cursor. No account needed.</p>
