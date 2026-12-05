@@ -36,10 +36,14 @@ Target setup: **Supabase** (PostgreSQL), **Render** (Go API), **Vercel** (fronte
 
 ## 4. Vercel (frontend)
 
-1. Import the repository and set **Root Directory** to `frontend`. `vercel.json` sets the build (`npm run build` → `dist`).
-2. Edit the `/api/:path*` rewrite destination in [`frontend/vercel.json`](../frontend/vercel.json) to your Render URL (currently `https://livewhiteboard-n02e.onrender.com`). Vercel rewrites cannot read environment variables, so this is a committed value.
-3. Leave `VITE_API_URL` **unset** so the app calls `/api` on its own origin.
+Vercel's Git integration cannot clone this repository (it uses Git's SHA-256 object format), so the frontend is deployed with the Vercel CLI.
+
+1. Create the project once from `frontend/`: `npx vercel link`, then `npx vercel --prod`. The project root is `frontend`, the framework Vite, the output `dist`.
+2. The `/api/:path*` rewrite in [`frontend/vercel.json`](../frontend/vercel.json) points at the Render URL (currently `https://livewhiteboard-n02e.onrender.com`). Vercel rewrites cannot read environment variables, so this is a committed value.
+3. Leave `VITE_API_URL` **unset** so the app calls `/api` on its own origin. The frontend needs no environment variables.
 4. The second rewrite serves `index.html` for client routes (`/b/…`, `/s/…`, `/dashboard`).
+5. **Automatic deploys:** [`.github/workflows/deploy-frontend.yml`](../.github/workflows/deploy-frontend.yml) builds and deploys to production on every push to `main` that touches `frontend/`. It needs one repository secret, `VERCEL_TOKEN` (Vercel → Account Settings → Tokens). The org and project ids in the workflow are identifiers, not secrets. It can also be run by hand from the Actions tab.
+6. In Vercel → Project → Settings → Git, disconnect the repository so failed Git builds stop appearing.
 
 ## 5. Verify
 
