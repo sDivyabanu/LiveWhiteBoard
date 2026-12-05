@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/auth"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/config"
 	"github.com/sDivyabanu/LiveWhiteBoard/backend/internal/httpx"
 )
@@ -19,15 +21,24 @@ type App struct {
 	cfg  config.Config
 	pool *pgxpool.Pool
 
+	auth *auth.Service
+
 	generalLimiter *httpx.RateLimiter
+	authLimiter    *httpx.RateLimiter
 }
 
 // New builds an App.
 func New(cfg config.Config, pool *pgxpool.Pool) *App {
 	return &App{
-		cfg:            cfg,
-		pool:           pool,
+		cfg:  cfg,
+		pool: pool,
+		auth: auth.NewService(pool, auth.Options{
+			CookieSecure: cfg.CookieSecure,
+			CookieDomain: cfg.CookieDomain,
+			SessionTTL:   cfg.SessionTTL,
+		}),
 		generalLimiter: httpx.NewRateLimiter(600, 120),
+		authLimiter:    httpx.NewRateLimiter(10, 10),
 	}
 }
 
@@ -47,7 +58,9 @@ func (a *App) Router() http.Handler {
 		api.Use(a.generalLimiter.Middleware("api"))
 		api.Use(httpx.CSRF(a.cfg.AllowedOrigins))
 		api.Use(httpx.BodyLimit(a.cfg.MaxBodyBytes))
+		api.Use(a.auth.Middleware)
 		api.Get("/health", a.health)
+		api.Mount("/auth", a.auth.Routes(a.authLimiter))
 	})
 
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -83,6 +96,10 @@ func (a *App) RunBackgroundJobs(ctx context.Context) {
 			return
 		case <-t.C:
 			a.generalLimiter.Sweep()
+			a.authLimiter.Sweep()
+			if _, err := a.auth.DeleteExpiredSessions(ctx); err != nil {
+				slog.Error("delete expired sessions", "err", err)
+			}
 		}
 	}
 }
