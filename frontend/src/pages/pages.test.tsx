@@ -163,10 +163,29 @@ describe('Join page', () => {
     ])
     renderAt('/s/tok', { '/s/:token': <JoinPage />, '/b/:id': <div>joined</div> })
     expect(await screen.findByRole('heading', { name: 'Team' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Your name')).toHaveValue('')
+    await userEvent.type(screen.getByLabelText('Your name'), 'Grace')
     await userEvent.type(screen.getByLabelText('Link password'), 'open-sesame')
     await userEvent.click(screen.getByRole('button', { name: 'Join board' }))
     await waitFor(() => expect(screen.getByText('joined')).toBeInTheDocument())
     expect(calls[1].body).toEqual({ token: 'tok', password: 'open-sesame' })
+    expect(JSON.parse(localStorage.getItem('lwb:identity') ?? '{}').name).toBe('Grace')
+  })
+
+  it('asks a guest for a name before joining', async () => {
+    const calls = mockFetch([
+      {
+        method: 'POST',
+        path: '/api/share/inspect',
+        body: { boardTitle: 'Team', permission: 'write', requiresPassword: false, alreadyMember: false },
+      },
+    ])
+    renderAt('/s/tok', { '/s/:token': <JoinPage />, '/b/:id': <div>joined</div> })
+    expect(await screen.findByRole('heading', { name: 'Team' })).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Your name'), '   ')
+    await userEvent.click(screen.getByRole('button', { name: 'Join board' }))
+    expect(await screen.findByText(/Enter your name/)).toBeInTheDocument()
+    expect(calls).toHaveLength(1)
   })
 
   it('explains revoked links', async () => {
